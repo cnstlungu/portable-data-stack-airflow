@@ -15,14 +15,11 @@ target/
 dbt_packages/
 logs/
 
-# Keeps
-!geography.csv
-!dashboard.json
-
 dbt/postcard_company/*
 
 .venv
 *.egg-info/
 *.parquet
 *.duckdb
+*.duckdb.wal
 .DS_Store

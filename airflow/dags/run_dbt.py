@@ -20,7 +20,7 @@ with DAG(
     dag_id='run_dbt',
     default_args=default_args,
     start_date=pendulum.datetime(2024, 1, 1, tz="UTC"),
-    schedule='@once',
+    schedule=None,
     catchup=False,
     max_active_runs=1,  # Prevent concurrent DuckDB write locks
     tags=['dbt', 'transformation', 'data-warehouse'],
@@ -40,27 +40,27 @@ with DAG(
 
     dbt_deps = BashOperator(
         task_id='dbt_deps',
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} deps'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} deps'
     )
 
     dbt_seed = BashOperator(
         task_id='dbt_seed',
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} seed'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} seed'
     )
 
     dbt_compile = BashOperator(
         task_id='dbt_compile',
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} compile'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} compile'
     )
 
     dbt_run = BashOperator(
         task_id='dbt_run',
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} run'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} run'
     )
 
     dbt_test = BashOperator(
         task_id='dbt_test',
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} test'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} test'
     )
 
     # Task dependencies
