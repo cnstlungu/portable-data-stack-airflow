@@ -1,4 +1,4 @@
-FROM apache/airflow:3.1.4
+FROM apache/airflow:3.4.1
 
 USER root
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
