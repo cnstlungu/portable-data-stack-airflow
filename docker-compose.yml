@@ -145,7 +145,7 @@ services:
         echo "Airflow version:"
         /entrypoint airflow version
         echo "Ensuring duckdb_writer pool exists (1 slot to serialize DuckDB writes across DAGs):"
-        airflow pools set duckdb_writer 1 "Serialize DuckDB writes across dbt DAGs"
+        /entrypoint airflow pools set duckdb_writer 1 "Serialize DuckDB writes across dbt DAGs"
         chown -R "$${AIRFLOW_UID}:0" /opt/airflow/ /datamart/postcard_company
     environment:
       <<: *airflow-common-env
