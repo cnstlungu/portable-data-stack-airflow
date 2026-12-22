@@ -13,7 +13,7 @@
 # AIRFLOW_UID                  - User ID in Airflow containers
 #                                Default: 50000
 # AIRFLOW_PROJ_DIR             - Base path to which all the files will be volumed.
-#                                Default: .
+#                                Default: ./airflow
 # Those configurations are useful mostly in case of standalone testing/running Airflow in test/try-out mode
 #
 # _AIRFLOW_WWW_USER_USERNAME   - Username for the administrator account (if requested).
@@ -61,10 +61,10 @@ x-airflow-common:
     INPUT_FILES_PATH: /shared/parquet
 
   volumes:
-    - ${AIRFLOW_PROJ_DIR:-.}/dags:/opt/airflow/dags
-    - ${AIRFLOW_PROJ_DIR:-.}/logs:/opt/airflow/logs
-    - ${AIRFLOW_PROJ_DIR:-.}/config:/opt/airflow/config
-    - ${AIRFLOW_PROJ_DIR:-.}/plugins:/opt/airflow/plugins
+    - ${AIRFLOW_PROJ_DIR:-./airflow}/dags:/opt/airflow/dags
+    - ${AIRFLOW_PROJ_DIR:-./airflow}/logs:/opt/airflow/logs
+    - ${AIRFLOW_PROJ_DIR:-./airflow}/config:/opt/airflow/config
+    - ${AIRFLOW_PROJ_DIR:-./airflow}/plugins:/opt/airflow/plugins
     - ./shared:/shared
     - ./dbt/postcard_company:/datamart/postcard_company
   user: "${AIRFLOW_UID:-50000}:0"
@@ -160,7 +160,7 @@ services:
     command:
       - -c
       - |
-        if [[ -z "${AIRFLOW_UID}" ]]; then
+        if [[ -z "$${AIRFLOW_UID}" ]]; then
           echo
           echo -e "\033[1;33mWARNING!!!: AIRFLOW_UID not set!\e[0m"
           echo "If you are on Linux, you SHOULD follow the instructions below to set "
@@ -211,6 +211,9 @@ services:
         echo "Airflow version:"
         /entrypoint airflow version
         echo
+        echo "Ensuring duckdb_writer pool exists (1 slot to serialize DuckDB writes across DAGs):"
+        /entrypoint airflow pools set duckdb_writer 1 "Serialize DuckDB writes across dbt DAGs"
+        echo
         echo "Files in shared volumes:"
         echo
         ls -la /opt/airflow/{logs,dags,plugins,config}
@@ -223,17 +226,17 @@ services:
         echo
         ls -la /opt/airflow/{logs,dags,plugins,config}
         echo
-        echo "Change ownership of files in /opt/airflow to ${AIRFLOW_UID}:0"
+        echo "Change ownership of files in /opt/airflow to $${AIRFLOW_UID}:0"
         echo
-        chown -R "${AIRFLOW_UID}:0" /opt/airflow/
+        chown -R "$${AIRFLOW_UID}:0" /opt/airflow/
         echo
-        echo "Change ownership of files in shared volumes to ${AIRFLOW_UID}:0"
+        echo "Change ownership of files in shared volumes to $${AIRFLOW_UID}:0"
         echo
-        chown -v -R "${AIRFLOW_UID}:0" /opt/airflow/{logs,dags,plugins,config}
+        chown -v -R "$${AIRFLOW_UID}:0" /opt/airflow/{logs,dags,plugins,config}
         echo
-        echo "Change ownership of dbt project files to ${AIRFLOW_UID}:0"
+        echo "Change ownership of dbt project files to $${AIRFLOW_UID}:0"
         echo
-        chown -R "${AIRFLOW_UID}:0" /datamart/postcard_company
+        chown -R "$${AIRFLOW_UID}:0" /datamart/postcard_company
         echo
         echo "Files in shared volumes:"
         echo
@@ -250,10 +253,11 @@ services:
       _PIP_ADDITIONAL_REQUIREMENTS: ''
     user: "0:0"
     depends_on:
-     generator:
-       condition: service_completed_successfully
-     dbt:
-       condition: service_completed_successfully
+      <<: *airflow-common-depends-on
+      generator:
+        condition: service_completed_successfully
+      dbt:
+        condition: service_completed_successfully
 
   airflow-cli:
     <<: *airflow-common
