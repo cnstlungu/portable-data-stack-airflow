@@ -1,4 +1,5 @@
 import json
+import shutil
 from datetime import timedelta
 from airflow import DAG
 from airflow.providers.standard.operators.bash import BashOperator
@@ -6,7 +7,7 @@ import pendulum
 
 # Constants
 DBT_PATH = '/datamart/postcard_company'
-DBT_BIN = '/home/airflow/.local/bin/dbt'
+DBT_BIN = shutil.which("dbt") or "/home/airflow/.local/bin/dbt"
 
 default_args = {
     'owner': 'data-team',
@@ -18,10 +19,11 @@ default_args = {
 dag = DAG(
     dag_id="run_dbt_individual_models",
     default_args=default_args,
-    start_date=pendulum.today('UTC').add(days=-1),
+    start_date=pendulum.datetime(2024, 1, 1, tz="UTC"),
     description="A dbt wrapper for Airflow",
     schedule='@once',
     catchup=False,
+    max_active_runs=1,  # Prevent concurrent DuckDB write locks
     max_active_tasks=1,  # Ensure serial execution to avoid DuckDB lock conflicts
     tags=['dbt', 'transformation', 'individual-models'],
     doc_md="""
@@ -64,18 +66,18 @@ def make_dbt_task(node, dbt_verb):
             task_id=node,
             bash_command=f"""
             cd {DBT_PATH} &&
-            {DBT_BIN} {GLOBAL_CLI_FLAGS} {dbt_verb} --target local --select {model}
+            {DBT_BIN} {GLOBAL_CLI_FLAGS} {dbt_verb} --select {model}
             """,
             dag=dag,
         )
 
     elif dbt_verb == "test":
-        node_test = node.replace("model", "test")
+        node_test = node.replace("model.", "test.", 1)
         dbt_task = BashOperator(
             task_id=node_test,
             bash_command=f"""
             cd {DBT_PATH} &&
-            {DBT_BIN} {GLOBAL_CLI_FLAGS} {dbt_verb} --target local --select {model}
+            {DBT_BIN} {GLOBAL_CLI_FLAGS} {dbt_verb} --select {model}
             """,
             dag=dag,
         )
@@ -95,6 +97,7 @@ if data is None:
     with dag:
         BashOperator(
             task_id="dbt_manifest_missing",
+            retries=0,
             bash_command=(
                 f'echo "No dbt manifest at {MANIFEST_PATH}." >&2; '
                 'echo "Run the run_dbt DAG first: it compiles the project. '
@@ -107,23 +110,10 @@ else:
     dbt_tasks = {}
     for node in data["nodes"].keys():
         if node.split(".")[0] == "model":
-            node_test = node.replace("model", "test")
+            node_test = node.replace("model.", "test.", 1)
 
             dbt_tasks[node] = make_dbt_task(node, "run")
             dbt_tasks[node_test] = make_dbt_task(node, "test")
-
-    # Set up task dependencies
-    for node in data["nodes"].keys():
-        if node.split(".")[0] == "model":
-            # Set dependency to run tests on a model after model run finishes
-            node_test = node.replace("model", "test")
-            dbt_tasks[node] >> dbt_tasks[node_test]
-
-            # Set all model -> model dependencies
-            for upstream_node in data["nodes"][node]["depends_on"]["nodes"]:
-                upstream_node_type = upstream_node.split(".")[0]
-                if upstream_node_type == "model":
-                    dbt_tasks[upstream_node] >> dbt_tasks[node]
 
     # Setup tasks
     dbt_deps = BashOperator(
@@ -138,5 +128,23 @@ else:
         bash_command=f'cd {DBT_PATH} && {DBT_BIN} seed'
     )
 
-    # Task dependencies
-    dbt_deps >> dbt_seed >> tuple(dbt_tasks.values())
+    dbt_deps >> dbt_seed
+
+    # Set up task dependencies
+    for node in data["nodes"].keys():
+        if node.split(".")[0] == "model":
+            # Set dependency to run tests on a model after model run finishes
+            node_test = node.replace("model.", "test.", 1)
+            dbt_tasks[node] >> dbt_tasks[node_test]
+
+            # Set all model -> model dependencies; root models follow dbt_seed
+            upstream_models = [
+                upstream_node
+                for upstream_node in data["nodes"][node]["depends_on"]["nodes"]
+                if upstream_node.split(".")[0] == "model" and upstream_node in dbt_tasks
+            ]
+            if upstream_models:
+                for upstream_node in upstream_models:
+                    dbt_tasks[upstream_node] >> dbt_tasks[node]
+            else:
+                dbt_seed >> dbt_tasks[node]

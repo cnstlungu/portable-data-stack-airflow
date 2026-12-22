@@ -1,11 +1,12 @@
 from datetime import timedelta
+import shutil
 from airflow import DAG
 import pendulum
 from airflow.providers.standard.operators.bash import BashOperator
 
 # Constants
 DBT_PATH = '/datamart/postcard_company'
-DBT_BIN = '/home/airflow/.local/bin/dbt'
+DBT_BIN = shutil.which("dbt") or "/home/airflow/.local/bin/dbt"
 
 default_args = {
     'owner': 'data-team',
@@ -17,9 +18,10 @@ default_args = {
 with DAG(
     dag_id='run_dbt',
     default_args=default_args,
-    start_date=pendulum.today('UTC').add(days=-1),
+    start_date=pendulum.datetime(2024, 1, 1, tz="UTC"),
     schedule='@once',
     catchup=False,
+    max_active_runs=1,  # Prevent concurrent DuckDB write locks
     tags=['dbt', 'transformation', 'data-warehouse'],
     doc_md="""
     ### dbt Full Pipeline
