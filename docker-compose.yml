@@ -136,12 +136,16 @@ services:
       - |
         set -e
         mkdir -p /opt/airflow/{logs,dags,plugins} /shared/db
+        # Initialize a valid DuckDB file with world-rw permissions before
+        # Superset (uid 1000) or Airflow (AIRFLOW_UID) opens it; otherwise
+        # Superset's dashboard import can create datamart.duckdb as 1000:1000
+        # mode 0644 and lock out Airflow tasks running under a different UID.
+        python -c "import duckdb; duckdb.connect('/shared/db/datamart.duckdb').close()"
         chmod -R a+rwX /shared/db
         echo "Airflow version:"
         /entrypoint airflow version
         echo "Ensuring duckdb_writer pool exists (1 slot to serialize DuckDB writes across DAGs):"
-        _AIRFLOW_DB_MIGRATE=false _AIRFLOW_WWW_USER_CREATE=false \
-          /entrypoint airflow pools set duckdb_writer 1 "Serialize DuckDB writes across dbt DAGs"
+        airflow pools set duckdb_writer 1 "Serialize DuckDB writes across dbt DAGs"
         chown -R "$${AIRFLOW_UID}:0" /opt/airflow/ /datamart/postcard_company
     environment:
       <<: *airflow-common-env

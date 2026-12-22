@@ -22,7 +22,7 @@ dag = DAG(
     default_args=default_args,
     start_date=pendulum.datetime(2024, 1, 1, tz="UTC"),
     description="A dbt wrapper for Airflow",
-    schedule='@once',
+    schedule=None,
     catchup=False,
     max_active_runs=1,  # Prevent concurrent DuckDB write locks
     max_active_tasks=1,  # Ensure serial execution to avoid DuckDB lock conflicts

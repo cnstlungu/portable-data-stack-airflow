@@ -20,7 +20,7 @@ with DAG(
     dag_id='run_dbt',
     default_args=default_args,
     start_date=pendulum.datetime(2024, 1, 1, tz="UTC"),
-    schedule='@once',
+    schedule=None,
     catchup=False,
     max_active_runs=1,  # Prevent concurrent DuckDB write locks
     tags=['dbt', 'transformation', 'data-warehouse'],
