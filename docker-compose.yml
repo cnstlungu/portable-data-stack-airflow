@@ -20,12 +20,6 @@
 #                                Default: airflow
 # _AIRFLOW_WWW_USER_PASSWORD   - Password for the administrator account (if requested).
 #                                Default: airflow
-# _PIP_ADDITIONAL_REQUIREMENTS - Additional PIP requirements to add when starting all containers.
-#                                Use this option ONLY for quick checks. Installing requirements at container
-#                                startup is done EVERY TIME the service is started.
-#                                A better way is to build a custom image or extend the official image
-#                                as described in https://airflow.apache.org/docs/docker-stack/build.html.
-#                                Default: ''
 #
 # Feel free to modify this file to suit your needs.
 ---
@@ -36,14 +30,16 @@ x-airflow-common:
   # and uncomment the "build" line below, Then run `docker-compose build` to build the images.
   # image: ${AIRFLOW_IMAGE_NAME:-apache/airflow:3.1.4}
   build:
-    context: .
-    dockerfile: ./airflow/Dockerfile
+    context: ./airflow
+    dockerfile: Dockerfile
   environment:
     &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
     AIRFLOW__CORE__FERNET_KEY: ''
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET_KEY:-ChangeMeAirflowApiSecretKeyForLocalDemoOnly}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-ChangeMeAirflowJwtSecretForLocalDemoOnly}
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
     AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: 'http://airflow-apiserver:8080/execution/'
@@ -52,18 +48,12 @@ x-airflow-common:
     # See https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/logging-monitoring/check-health.html#scheduler-health-check-server
     # yamllint enable rule:line-length
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: 'true'
-    # WARNING: Use _PIP_ADDITIONAL_REQUIREMENTS option ONLY for a quick checks
-    # for other purpose (development, test and especially production usage) build/extend Airflow image.
-    _PIP_ADDITIONAL_REQUIREMENTS: ${_PIP_ADDITIONAL_REQUIREMENTS:-}
-    # The following line can be used to set a custom config file, stored in the local config folder
-    AIRFLOW_CONFIG: '/opt/airflow/config/airflow.cfg'
     DUCKDB_FILE_PATH: /shared/db/datamart.duckdb
     INPUT_FILES_PATH: /shared/parquet
 
   volumes:
     - ${AIRFLOW_PROJ_DIR:-./airflow}/dags:/opt/airflow/dags
     - ${AIRFLOW_PROJ_DIR:-./airflow}/logs:/opt/airflow/logs
-    - ${AIRFLOW_PROJ_DIR:-./airflow}/config:/opt/airflow/config
     - ${AIRFLOW_PROJ_DIR:-./airflow}/plugins:/opt/airflow/plugins
     - ./shared:/shared
     - ./dbt/postcard_company:/datamart/postcard_company
@@ -94,7 +84,7 @@ services:
     <<: *airflow-common
     command: api-server
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/version"]
       interval: 30s
@@ -138,111 +128,21 @@ services:
         condition: service_completed_successfully
 
 
-  airflow-triggerer:
-    <<: *airflow-common
-    command: triggerer
-    healthcheck:
-      test: ["CMD-SHELL", 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 30s
-    restart: always
-    depends_on:
-      <<: *airflow-common-depends-on
-      airflow-init:
-        condition: service_completed_successfully
-
   airflow-init:
     <<: *airflow-common
     entrypoint: /bin/bash
-    # yamllint disable rule:line-length
     command:
       - -c
       - |
-        if [[ -z "$${AIRFLOW_UID}" ]]; then
-          echo
-          echo -e "\033[1;33mWARNING!!!: AIRFLOW_UID not set!\e[0m"
-          echo "If you are on Linux, you SHOULD follow the instructions below to set "
-          echo "AIRFLOW_UID environment variable, otherwise files will be owned by root."
-          echo "For other operating systems you can get rid of the warning with manually created .env file:"
-          echo "    See: https://airflow.apache.org/docs/apache-airflow/stable/howto/docker-compose/index.html#setting-the-right-airflow-user"
-          echo
-          export AIRFLOW_UID=$$(id -u)
-        fi
-        one_meg=1048576
-        mem_available=$$(($$(getconf _PHYS_PAGES) * $$(getconf PAGE_SIZE) / one_meg))
-        cpus_available=$$(grep -cE 'cpu[0-9]+' /proc/stat)
-        disk_available=$$(df / | tail -1 | awk '{print $$4}')
-        warning_resources="false"
-        if (( mem_available < 4000 )) ; then
-          echo
-          echo -e "\033[1;33mWARNING!!!: Not enough memory available for Docker.\e[0m"
-          echo "At least 4GB of memory required. You have $$(numfmt --to iec $$((mem_available * one_meg)))"
-          echo
-          warning_resources="true"
-        fi
-        if (( cpus_available < 2 )); then
-          echo
-          echo -e "\033[1;33mWARNING!!!: Not enough CPUS available for Docker.\e[0m"
-          echo "At least 2 CPUs recommended. You have $${cpus_available}"
-          echo
-          warning_resources="true"
-        fi
-        if (( disk_available < one_meg * 10 )); then
-          echo
-          echo -e "\033[1;33mWARNING!!!: Not enough Disk space available for Docker.\e[0m"
-          echo "At least 10 GBs recommended. You have $$(numfmt --to iec $$((disk_available * 1024 )))"
-          echo
-          warning_resources="true"
-        fi
-        if [[ $${warning_resources} == "true" ]]; then
-          echo
-          echo -e "\033[1;33mWARNING!!!: You have not enough resources to run Airflow (see above)!\e[0m"
-          echo "Please follow the instructions to increase amount of resources available:"
-          echo "   https://airflow.apache.org/docs/apache-airflow/stable/howto/docker-compose/index.html#before-you-begin"
-          echo
-        fi
-        echo
-        echo "Creating missing opt dirs if missing:"
-        echo
-        mkdir -v -p /opt/airflow/{logs,dags,plugins,config}
-        echo
+        set -e
+        mkdir -p /opt/airflow/{logs,dags,plugins} /shared/db
+        chmod -R a+rwX /shared/db
         echo "Airflow version:"
         /entrypoint airflow version
-        echo
         echo "Ensuring duckdb_writer pool exists (1 slot to serialize DuckDB writes across DAGs):"
-        /entrypoint airflow pools set duckdb_writer 1 "Serialize DuckDB writes across dbt DAGs"
-        echo
-        echo "Files in shared volumes:"
-        echo
-        ls -la /opt/airflow/{logs,dags,plugins,config}
-        echo
-        echo "Running airflow config list to create default config file if missing."
-        echo
-        /entrypoint airflow config list >/dev/null
-        echo
-        echo "Files in shared volumes:"
-        echo
-        ls -la /opt/airflow/{logs,dags,plugins,config}
-        echo
-        echo "Change ownership of files in /opt/airflow to $${AIRFLOW_UID}:0"
-        echo
-        chown -R "$${AIRFLOW_UID}:0" /opt/airflow/
-        echo
-        echo "Change ownership of files in shared volumes to $${AIRFLOW_UID}:0"
-        echo
-        chown -v -R "$${AIRFLOW_UID}:0" /opt/airflow/{logs,dags,plugins,config}
-        echo
-        echo "Change ownership of dbt project files to $${AIRFLOW_UID}:0"
-        echo
-        chown -R "$${AIRFLOW_UID}:0" /datamart/postcard_company
-        echo
-        echo "Files in shared volumes:"
-        echo
-        ls -la /opt/airflow/{logs,dags,plugins,config}
-
-    # yamllint enable rule:line-length
+        _AIRFLOW_DB_MIGRATE=false _AIRFLOW_WWW_USER_CREATE=false \
+          /entrypoint airflow pools set duckdb_writer 1 "Serialize DuckDB writes across dbt DAGs"
+        chown -R "$${AIRFLOW_UID}:0" /opt/airflow/ /datamart/postcard_company
     environment:
       <<: *airflow-common-env
       AIRFLOW_UID: ${AIRFLOW_UID:-50000}
@@ -250,7 +150,6 @@ services:
       _AIRFLOW_WWW_USER_CREATE: 'true'
       _AIRFLOW_WWW_USER_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME:-airflow}
       _AIRFLOW_WWW_USER_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD:-airflow}
-      _PIP_ADDITIONAL_REQUIREMENTS: ''
     user: "0:0"
     depends_on:
       <<: *airflow-common-depends-on
@@ -279,7 +178,7 @@ services:
   # To build from another branch or tag: DATAMART_REF=main docker compose build
   generator:
     build:
-      context: https://github.com/cnstlungu/postcard-company-datamart.git#${DATAMART_REF:-v1.5.1}:generator
+      context: https://github.com/cnstlungu/postcard-company-datamart.git#${DATAMART_REF:-v1.6.0}:generator
     volumes:
       - ./shared:/shared
     environment:
@@ -290,21 +189,13 @@ services:
   # project, so edits you make there survive restarts.
   dbt:
     build:
-      context: https://github.com/cnstlungu/postcard-company-datamart.git#${DATAMART_REF:-v1.5.1}:postcard_company
+      context: https://github.com/cnstlungu/postcard-company-datamart.git#${DATAMART_REF:-v1.6.0}:postcard_company
     volumes:
       - ./dbt/postcard_company:/datamart/postcard_company
-  # Superset runs as uid 1000 and opens the DuckDB warehouse read-write, but the
-  # bind-mounted file belongs to whoever created it on the host. Relax the mode
-  # here so the stack works regardless of the host user's uid.
-  init-db-permissions:
-    image: busybox:1.38.0
-    command: sh -c "chmod -R a+rwX /shared/db"
-    volumes:
-      - ./shared:/shared
 
   superset:
     build:
-      context: https://github.com/cnstlungu/postcard-company-datamart.git#${DATAMART_REF:-v1.5.1}:superset
+      context: https://github.com/cnstlungu/postcard-company-datamart.git#${DATAMART_REF:-v1.6.0}:superset
     environment:
       # Read by the datamart's superset/entrypoint.sh at container start. These were
       # build args until it turned out `docker history` shows them.
@@ -312,14 +203,13 @@ services:
       SUPERSET_PASSWORD: ${SUPERSET_PASSWORD}
       SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
     ports:
-        - "8088:8088"
-    command:     gunicorn --bind  "0.0.0.0:8088" --access-logfile '-' --error-logfile '-' --workers 1 --worker-class gthread --threads 20 --timeout 60 --limit-request-line 0 --limit-request-field_size 0 "superset.app:create_app()"
+      - "127.0.0.1:8088:8088"
     volumes:
       - ./shared/db:/app/superset_home/db
     depends_on:
       airflow-apiserver:
         condition: service_started
-      init-db-permissions:
+      airflow-init:
         condition: service_completed_successfully
 
 volumes:

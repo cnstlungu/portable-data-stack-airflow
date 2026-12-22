@@ -37,7 +37,6 @@ jobs:
           sed -i "s/^AIRFLOW_UID=.*/AIRFLOW_UID=$(id -u)/" .env
           mkdir -p airflow/logs airflow/plugins
           mkdir -p shared/db
-          cp shared/db/datamart.duckdb.example shared/db/datamart.duckdb
 
       - name: Build images
         run: docker compose build

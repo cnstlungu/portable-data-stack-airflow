@@ -40,27 +40,27 @@ with DAG(
 
     dbt_deps = BashOperator(
         task_id='dbt_deps',
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} deps'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} deps'
     )
 
     dbt_seed = BashOperator(
         task_id='dbt_seed',
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} seed'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} seed'
     )
 
     dbt_compile = BashOperator(
         task_id='dbt_compile',
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} compile'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} compile'
     )
 
     dbt_run = BashOperator(
         task_id='dbt_run',
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} run'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} run'
     )
 
     dbt_test = BashOperator(
         task_id='dbt_test',
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} test'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} test'
     )
 
     # Task dependencies

@@ -66,6 +66,7 @@ def make_dbt_task(node, dbt_verb):
         dbt_task = BashOperator(
             task_id=node,
             bash_command=f"""
+            umask 000 &&
             cd {DBT_PATH} &&
             {DBT_BIN} {GLOBAL_CLI_FLAGS} {dbt_verb} --select {model}
             """,
@@ -77,6 +78,7 @@ def make_dbt_task(node, dbt_verb):
         dbt_task = BashOperator(
             task_id=node_test,
             bash_command=f"""
+            umask 000 &&
             cd {DBT_PATH} &&
             {DBT_BIN} {GLOBAL_CLI_FLAGS} {dbt_verb} --select {model}
             """,
@@ -120,13 +122,13 @@ else:
     dbt_deps = BashOperator(
         task_id='dbt_deps',
         dag=dag,
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} deps'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} deps'
     )
 
     dbt_seed = BashOperator(
         task_id='dbt_seed',
         dag=dag,
-        bash_command=f'cd {DBT_PATH} && {DBT_BIN} seed'
+        bash_command=f'umask 000 && cd {DBT_PATH} && {DBT_BIN} seed'
     )
 
     dbt_deps >> dbt_seed

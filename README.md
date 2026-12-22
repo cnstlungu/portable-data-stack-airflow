@@ -32,45 +32,50 @@ The Airflow / docker-compose setup is based on the [official Airflow docker-comp
 
 ## Setup
 
-1. Rename `.env.example` file to `.env` and set your desired credentials. Remember to never commit files containing passwords or any other sensitive information.
+1. Copy `.env.example` to `.env` and set your desired credentials. Remember to never commit files containing passwords or any other sensitive information.
 
-   The `SUPERSET_SECRET_KEY` in `.env.example` is a placeholder that every fork
-   of this repository shares, and Superset signs session cookies with it.
+   The `SUPERSET_SECRET_KEY`, `AIRFLOW_API_SECRET_KEY`, and `AIRFLOW_JWT_SECRET`
+   values in `.env.example` are placeholders that every fork of this repository
+   shares (used to sign Superset session cookies and Airflow API sessions/JWTs).
    Generate your own before the stack is reachable by anyone but you:
 
    ```bash
    openssl rand -base64 42
    ```
 
-2. Rename `shared/db/datamart.duckdb.example` to `shared/db/datamart.duckdb` or init an empty database file there with that name.
+   On Linux, ensure the local Airflow directories exist and match your user ID (`AIRFLOW_UID`):
 
-3. With **Docker Engine** installed, change directory to the root folder of the project (also the one that contains docker-compose.yml) and run
+   ```bash
+   mkdir -p airflow/logs airflow/plugins
+   ```
+
+2. With **Docker Engine** installed, change directory to the root folder of the project (also the one that contains `docker-compose.yml`) and run
 
     `docker compose up --build`
 
-    Note that this may take several minutes to complete. Check out the console to see when the Airflow interface is ready.
+    Note that this may take several minutes to complete. Check out the console to see when the Airflow interface is ready. DuckDB will create `shared/db/datamart.duckdb` automatically on the first pipeline run.
 
-4. Once the Docker suite has finished loading, open up [Airflow](http://localhost:8080) and execute:
+3. Once the Docker suite has finished loading, open up [Airflow](http://localhost:8080) and execute:
 
 - `run_dbt` - **run this first.** It installs dependencies, seeds, compiles and runs the whole project in one go.
 - `run_dbt_individual_models` - runs the models one at a time, building one Airflow task per model. It derives those tasks from dbt's compiled `manifest.json`, so it only has something to do once `run_dbt` has compiled the project at least once.
 
 Note that given the way DuckDB works, the run_dbt_individual_models will run each task sequentially, potentially taking a few minutes to go through all of them.
 
-5. After the successful processing of the DAGs, you can either analyze the data using the querying and visualization tools provided by Superset (available locally on port 8088), or query the Data Warehouse by connecting to the DuckDB database file found in the `shared/db/datamart.duckdb` file.
+4. After the successful processing of the DAGs, you can either analyze the data using the querying and visualization tools provided by Superset (available locally on port 8088), or query the Data Warehouse by connecting to the DuckDB database file found in the `shared/db/datamart.duckdb` file.
 
 
 ### Demo Credentials
 
-Demo credentials are set in the .env file mentioned above. For Airflow they are by default the following:
+Demo credentials can be configured in `.env`. For Airflow they default to:
 
-* AIRFLOW_USER=airflow
-* AIRFLOW_PASSWORD=airflow
+* `_AIRFLOW_WWW_USER_USERNAME=airflow`
+* `_AIRFLOW_WWW_USER_PASSWORD=airflow`
 
-For Superset they are by default the following:
+For Superset they default to:
 
-* SUPERSET_USER=admin
-* SUPERSET_PASSWORD=admin
+* `SUPERSET_ADMIN=admin`
+* `SUPERSET_PASSWORD=admin`
 
 ### Ports exposed locally
 * Airflow: 8080
