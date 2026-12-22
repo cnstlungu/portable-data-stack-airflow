@@ -10,6 +10,7 @@ DBT_BIN = shutil.which("dbt") or "/home/airflow/.local/bin/dbt"
 
 default_args = {
     'owner': 'data-team',
+    'pool': 'duckdb_writer',
     'retries': 2,
     'retry_delay': timedelta(minutes=5),
     'execution_timeout': timedelta(hours=1),

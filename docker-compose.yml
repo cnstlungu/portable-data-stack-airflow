@@ -211,6 +211,9 @@ services:
         echo "Airflow version:"
         /entrypoint airflow version
         echo
+        echo "Ensuring duckdb_writer pool exists (1 slot to serialize DuckDB writes across DAGs):"
+        /entrypoint airflow pools set duckdb_writer 1 "Serialize DuckDB writes across dbt DAGs"
+        echo
         echo "Files in shared volumes:"
         echo
         ls -la /opt/airflow/{logs,dags,plugins,config}
